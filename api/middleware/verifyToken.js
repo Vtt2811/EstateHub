@@ -18,6 +18,8 @@ export const verifyToken = async (req, res, next) => {
       req.userId = payload.id;           // Attach user ID to request
       req.userRole = payload.role;       // Attach role to request
       req.userAgentStatus = payload.agentStatus; // Attach agent status (may be undefined)
+      req.isSuspended = payload.isSuspended || false;
+      req.warningCount = payload.warningCount || 0;
       next();
     });
   } catch (error) {

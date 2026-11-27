@@ -9,8 +9,10 @@ import { useNavigate } from "react-router-dom";
 function NewPostPage() {
   const [value, setValue] = useState("");
   const [images, setImages] = useState([]);
+  const [legalDoc, setLegalDoc] = useState([]);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  const [successNotice, setSuccessNotice] = useState(false);
 
   const navigate = useNavigate();
 
@@ -18,6 +20,13 @@ function NewPostPage() {
     e.preventDefault();
     setLoading(true);
     setError("");
+
+    if (legalDoc.length === 0) {
+      setError("Legal document is required. Please upload your property deed or proof of ownership before submitting.");
+      setLoading(false);
+      return;
+    }
+
     const formData = new FormData(e.target);
     const inputs = Object.fromEntries(formData);
 
@@ -33,6 +42,7 @@ function NewPostPage() {
           type: inputs.type,
           property: inputs.property,
           images: images,
+          legalDocument: legalDoc[0],
         },
         postDetail: {
           desc: value,
@@ -103,14 +113,14 @@ function NewPostPage() {
               </div>
               <div>
                 <label htmlFor="type" className="label-text mb-1 block">Type</label>
-                <select name="type" className="select-field">
+                <select id="type" name="type" className="select-field">
                   <option value="rent">Rent</option>
                   <option value="buy">Buy</option>
                 </select>
               </div>
               <div>
                 <label htmlFor="property" className="label-text mb-1 block">Property</label>
-                <select name="property" className="select-field">
+                <select id="property" name="property" className="select-field">
                   <option value="apartment">Apartment</option>
                   <option value="house">House</option>
                   <option value="condo">Condo</option>
@@ -119,7 +129,7 @@ function NewPostPage() {
               </div>
               <div>
                 <label htmlFor="utilities" className="label-text mb-1 block">Utilities Policy</label>
-                <select name="utilities" className="select-field">
+                <select id="utilities" name="utilities" className="select-field">
                   <option value="owner">Owner is responsible</option>
                   <option value="tenant">Tenant is responsible</option>
                   <option value="shared">Shared</option>
@@ -127,7 +137,7 @@ function NewPostPage() {
               </div>
               <div>
                 <label htmlFor="pet" className="label-text mb-1 block">Pet Policy</label>
-                <select name="pet" className="select-field">
+                <select id="pet" name="pet" className="select-field">
                   <option value="allowed">Allowed</option>
                   <option value="not-allowed">Not Allowed</option>
                 </select>
@@ -153,32 +163,126 @@ function NewPostPage() {
               </div>
             </div>
 
-            {error && <p className="text-red-500 text-body-sm">{error}</p>}
+            {error && <p className="text-red-500 text-body-sm bg-red-50 p-3 rounded-btn border border-red-200">{error}</p>}
 
             <button type="submit" disabled={loading} className="btn-primary w-full !py-3.5">
-              {loading ? "Creating..." : "Publish Property"}
+              {loading ? "Submitting for Verification..." : "Submit Property for Verification"}
             </button>
           </form>
         </div>
 
-        {/* Side Image Upload Panel */}
-        <div className="bg-surface-100 rounded-card p-6 border border-surface-200 flex flex-col items-center justify-start space-y-4">
-          <h3 className="font-heading text-lg text-navy-900 font-bold">Property Images</h3>
-          <div className="grid grid-cols-2 gap-3 w-full max-h-96 overflow-y-auto">
-            {images.map((image, index) => (
-              <img src={image} key={index} alt="" className="w-full h-24 object-cover rounded-btn border border-surface-200" />
-            ))}
+        {/* Side Panels */}
+        <div className="space-y-6">
+          {/* Legal Document Upload Panel (MANDATORY) */}
+          <div className="bg-amber-50/60 rounded-card p-6 border-2 border-amber-300 shadow-sm space-y-4">
+            <div className="flex items-center gap-2">
+              <span className="text-2xl">📜</span>
+              <div>
+                <h3 className="font-heading text-base font-bold text-navy-900">
+                  Legal Documents <span className="text-red-500">*</span>
+                </h3>
+                <p className="text-[11px] text-amber-800 font-medium">Mandatory for Admin Verification</p>
+              </div>
+            </div>
+
+            <div className="bg-white/80 p-3 rounded-btn border border-amber-200 text-xs text-navy-700 space-y-1.5">
+              <p className="font-semibold text-amber-900 flex items-center gap-1">
+                <span>⚠️</span> Verification & Policy Notice:
+              </p>
+              <p className="text-navy-600 leading-relaxed text-[11px]">
+                Admins manually verify all properties before they are listed publicly. Upload proof of ownership (Title Deed, Sale Agreement, or Tax Receipt).
+              </p>
+              <p className="text-red-700 font-semibold text-[11px] leading-tight">
+                If wrong or invalid documents are uploaded, the property will be deleted and your account will receive a warning or permanent suspension.
+              </p>
+            </div>
+
+            {legalDoc.length > 0 ? (
+              <div className="relative bg-white p-3 rounded-btn border border-green-300 shadow-xs">
+                <div className="flex items-center justify-between mb-2">
+                  <span className="text-xs font-semibold text-green-700 flex items-center gap-1">
+                    ✓ Legal Document Attached
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setLegalDoc([])}
+                    className="text-red-500 hover:text-red-700 text-xs font-bold px-2 py-0.5 rounded hover:bg-red-50"
+                  >
+                    Remove / Change
+                  </button>
+                </div>
+                <a
+                  href={legalDoc[0]}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="block text-accent-600 hover:underline text-xs truncate max-w-full"
+                >
+                  📄 View Uploaded Document
+                </a>
+              </div>
+            ) : (
+              <div className="text-center py-2">
+                <UploadWidget
+                  uwConfig={{
+                    cloudName: "dvigd3hvc",
+                    uploadPreset: "estatehub",
+                    multiple: false,
+                    maxImageFileSize: 10000000,
+                    folder: "legal_documents",
+                  }}
+                  setState={setLegalDoc}
+                />
+                <p className="mt-2 text-[11px] text-navy-400">
+                  JPG, PNG, or PDF up to 10MB
+                </p>
+              </div>
+            )}
           </div>
-          <UploadWidget
-            uwConfig={{
-              cloudName: "dvigd3hvc",
-              uploadPreset: "estatehub",
-              multiple: true,
-              maxImageFileSize: 2000000,
-              folder: "posts",
-            }}
-            setState={setImages}
-          />
+
+          {/* Property Images Panel */}
+          <div className="bg-surface-100 rounded-card p-6 border border-surface-200 flex flex-col items-center justify-start space-y-4">
+            <div className="w-full flex items-center justify-between">
+              <h3 className="font-heading text-base text-navy-900 font-bold">Property Photos</h3>
+              {images.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setImages([])}
+                  className="text-red-500 hover:text-red-700 text-xs font-semibold px-2 py-0.5 rounded hover:bg-red-50"
+                >
+                  Clear All
+                </button>
+              )}
+            </div>
+            {images.length > 0 && (
+              <div className="grid grid-cols-2 gap-3 w-full max-h-60 overflow-y-auto">
+                {images.map((image, index) => (
+                  <div key={`${image}-${index}`} className="relative rounded-btn overflow-hidden border border-surface-200 bg-white">
+                    <img src={image} alt={`Property photo ${index + 1}`} className="w-full h-20 object-cover" />
+                    <button
+                      type="button"
+                      onClick={() => setImages((prev) => prev.filter((_, i) => i !== index))}
+                      aria-label={`Remove property photo ${index + 1}`}
+                      title="Remove photo"
+                      className="absolute top-1 right-1 w-6 h-6 bg-red-500 text-white rounded-full text-xs font-bold flex items-center justify-center shadow hover:bg-red-600 transition-colors"
+                    >
+                      ×
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+            <UploadWidget
+              uwConfig={{
+                cloudName: "dvigd3hvc",
+                uploadPreset: "estatehub",
+                multiple: true,
+                maxImageFileSize: 2000000,
+                folder: "posts",
+              }}
+              setState={setImages}
+              buttonLabel={images.length > 0 ? "Add / Change Photos" : "Upload"}
+            />
+          </div>
         </div>
       </div>
     </div>

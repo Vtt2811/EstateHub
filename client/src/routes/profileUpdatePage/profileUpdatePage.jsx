@@ -100,7 +100,17 @@ function ProfileUpdatePage() {
               folder: "avatars",
             }}
             setState={setAvatar}
+            buttonLabel={avatar.length > 0 ? "Change Photo" : "Upload"}
           />
+          {avatar.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setAvatar([])}
+              className="mt-3 text-xs font-semibold text-red-500 hover:text-red-700 hover:underline"
+            >
+              Remove uploaded photo
+            </button>
+          )}
         </div>
       </div>
     </div>

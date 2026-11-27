@@ -23,12 +23,53 @@ const geocodeAddress = async (address, city) => {
     }
 };
 
+export const getPostStats = async (req, res) => {
+  try {
+    const [activeUsers, verifiedPosts] = await Promise.all([
+      prisma.user.findMany({
+        where: {
+          role: { in: ["BUYER", "SELLER", "AGENT"] },
+        },
+        select: {
+          isSuspended: true,
+        },
+      }),
+      prisma.post.findMany({
+        where: {
+          verificationStatus: "VERIFIED",
+        },
+        select: {
+          city: true,
+        },
+      }),
+    ]);
+
+    const registeredUsers = activeUsers.filter((user) => !user.isSuspended).length;
+    const uniqueCities = new Set(
+      verifiedPosts
+        .map((post) => post.city?.trim().toLowerCase())
+        .filter(Boolean)
+    );
+
+    res.set("Cache-Control", "no-store");
+    res.status(200).json({
+      registeredUsers,
+      citiesCovered: uniqueCities.size,
+      propertiesListed: verifiedPosts.length,
+    });
+  } catch (err) {
+    console.error("Failed to get stats:", err);
+    res.status(500).json({ message: "Failed to get stats" });
+  }
+};
+
 export const getPosts = async (req, res) => {
   const query = req.query;
   console.log(query);
   try {
     const posts = await prisma.post.findMany({
       where: {
+        verificationStatus: "VERIFIED", // Only verified properties are publicly listed
         city: query.city || undefined,
         type: query.type || undefined,
         property: query.property || undefined,
@@ -51,9 +92,7 @@ export const getPosts = async (req, res) => {
       },
     });
 
-    // setTimeout(() => {
     res.status(200).json(posts);
-    // }, 3000);
   } catch (err) {
     console.log(err);
     res.status(500).json({ message: "Failed to get posts" });
@@ -79,7 +118,36 @@ export const getPost = async (req, res) => {
       },
     });
 
+    if (!post) {
+      return res.status(404).json({ message: "Post not found" });
+    }
+
     const token = req.cookies?.token;
+
+    // Check verification status if not VERIFIED
+    if (post.verificationStatus !== "VERIFIED") {
+      if (!token) {
+        return res.status(403).json({ 
+          message: "This property is pending admin verification and is not publicly listed yet." 
+        });
+      }
+
+      let isAuthorized = false;
+      try {
+        const payload = jwt.verify(token, process.env.JWT_SECRET_KEY);
+        if (payload.id === post.userId || payload.role === "ADMIN" || payload.isAdmin) {
+          isAuthorized = true;
+        }
+      } catch (e) {
+        // invalid token
+      }
+
+      if (!isAuthorized) {
+        return res.status(403).json({ 
+          message: "This property is pending admin verification and is not publicly listed yet." 
+        });
+      }
+    }
 
     if (token) {
       jwt.verify(token, process.env.JWT_SECRET_KEY, async (err, payload) => {
@@ -110,6 +178,21 @@ export const addPost = async (req, res) => {
   const tokenUserId = req.userId;
 
   try {
+    // Check if seller is suspended
+    const seller = await prisma.user.findUnique({ where: { id: tokenUserId } });
+    if (seller?.isSuspended) {
+      return res.status(403).json({ 
+        message: "Your account is permanently suspended due to property violations. You cannot post new properties." 
+      });
+    }
+
+    // Require property legal documents for verification
+    if (!body.postData?.legalDocument) {
+      return res.status(400).json({ 
+        message: "Property legal documents are required for admin verification before listing can be submitted." 
+      });
+    }
+
     const coords = await geocodeAddress(body.postData.address, body.postData.city);
     if (!coords) {
         return res.status(400).json({ message: "Could not find coordinates for this address. Please check your address and try again." });
@@ -120,6 +203,7 @@ export const addPost = async (req, res) => {
     const newPost = await prisma.post.create({
       data: {
         ...body.postData,
+        verificationStatus: "PENDING",
         userId: tokenUserId,
         postDetail: {
           create: body.postDetail,
@@ -143,8 +227,20 @@ export const updatePost = async (req, res) => {
       where: { id },
     });
 
+    if (!post) {
+      return res.status(404).json({ message: "Post not found" });
+    }
+
     if (post.userId !== tokenUserId) {
       return res.status(403).json({ message: "Not Authorized!" });
+    }
+
+    // Check if seller is suspended
+    const seller = await prisma.user.findUnique({ where: { id: tokenUserId } });
+    if (seller?.isSuspended) {
+      return res.status(403).json({ 
+        message: "Your account is permanently suspended. You cannot modify properties." 
+      });
     }
 
     const coords = await geocodeAddress(body.postData.address, body.postData.city);

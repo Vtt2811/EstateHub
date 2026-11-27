@@ -6,13 +6,14 @@ import CountUp from "react-countup";
 import Footer from "../../components/footer/Footer";
 
 import { Link } from "react-router-dom";
-import { BLOGS } from "../../components/properties/data";
+import { BLOGS } from "../../lib/siteData";
 import apiRequest from "../../lib/apiRequest";
 import List from "../../components/list/List";
 
 function HomePage() {
   const [rentListings, setRentListings] = useState([]);
   const [saleListings, setSaleListings] = useState([]);
+  const [stats, setStats] = useState(null);
 
   useEffect(() => {
     const fetchRentListings = async () => {
@@ -35,12 +36,50 @@ function HomePage() {
     fetchRentListings();
   }, []);
 
+  useEffect(() => {
+    let isMounted = true;
+
+    const fetchStats = async () => {
+      try {
+        const res = await apiRequest.get("/posts/stats");
+        if (isMounted) {
+          setStats(res.data);
+        }
+      } catch (error) {
+        console.log(error);
+      }
+    };
+
+    fetchStats();
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "visible") {
+        fetchStats();
+      }
+    };
+
+    window.addEventListener("focus", fetchStats);
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+    const intervalId = setInterval(() => {
+      if (document.visibilityState === "visible") {
+        fetchStats();
+      }
+    }, 10000);
+
+    return () => {
+      isMounted = false;
+      window.removeEventListener("focus", fetchStats);
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+      clearInterval(intervalId);
+    };
+  }, []);
+
   const { currentUser } = useContext(AuthContext);
 
   const statistics = [
-    { label: "Happy Clients", value: 12, suffix: "k+" },
-    { label: "Cities Covered", value: 3, suffix: "+" },
-    { label: "Properties Listed", value: 45, suffix: "k+" },
+    { label: "Registered Users", value: stats?.registeredUsers ?? 0 },
+    { label: "Cities Covered", value: stats?.citiesCovered ?? 0 },
+    { label: "Properties Listed", value: stats?.propertiesListed ?? 0 },
   ];
 
   const [isVisible, setIsVisible] = useState(false);
@@ -50,12 +89,19 @@ function HomePage() {
       const statsSection = document.getElementById("stats-section");
       if (statsSection) {
         const top = statsSection.getBoundingClientRect().top;
-        const isVisible = top < window.innerHeight - 100;
-        setIsVisible(isVisible);
+        if (top < window.innerHeight - 100) {
+          setIsVisible(true);
+        }
       }
     };
+
+    handleScroll();
     window.addEventListener("scroll", handleScroll);
-    return () => window.removeEventListener("scroll", handleScroll);
+    window.addEventListener("resize", handleScroll);
+    return () => {
+      window.removeEventListener("scroll", handleScroll);
+      window.removeEventListener("resize", handleScroll);
+    };
   }, []);
 
   const [expandedBlog, setExpandedBlog] = useState(null);
@@ -89,7 +135,9 @@ function HomePage() {
             <div className="inline-flex items-center gap-2 px-4 py-2 bg-white/10 backdrop-blur-sm rounded-pill border border-white/10 mb-6">
               <span className="w-2 h-2 bg-accent-400 rounded-full animate-pulse" />
               <span className="text-accent-300 font-body text-caption font-medium uppercase tracking-wider">
-                Trusted by 12,000+ clients
+                {stats
+                  ? `Trusted by ${stats.registeredUsers.toLocaleString()} registered ${stats.registeredUsers === 1 ? "user" : "users"}`
+                  : "Trusted by registered users"}
               </span>
             </div>
 
@@ -130,23 +178,22 @@ function HomePage() {
         <div className="section-container">
           <div className="bg-white rounded-card shadow-elevated p-6 md:p-8">
             <div className="grid grid-cols-3 divide-x divide-surface-200">
-              {statistics.map((stat, index) => (
-                <div key={index} className="text-center px-4">
+              {statistics.map((stat) => (
+                <div key={stat.label} className="text-center px-4">
                   <div className="flex items-center justify-center gap-0.5">
-                    <CountUp
-                      start={isVisible ? 0 : null}
-                      end={stat.value}
-                      duration={3}
-                      delay={0.5}
-                    >
-                      {({ countUpRef }) => (
-                        <span
-                          ref={countUpRef}
-                          className="font-heading text-display-sm md:text-display text-navy-900"
-                        />
-                      )}
-                    </CountUp>
-                    <span className="font-heading text-display-sm md:text-display text-accent-500">{stat.suffix}</span>
+                    {stats && isVisible ? (
+                      <CountUp
+                        end={stat.value}
+                        duration={1.5}
+                        preserveValue
+                        separator=","
+                        className="font-heading text-display-sm md:text-display text-navy-900"
+                      />
+                    ) : (
+                      <span className="font-heading text-display-sm md:text-display text-navy-900">
+                        {stats ? stat.value.toLocaleString() : "—"}
+                      </span>
+                    )}
                   </div>
                   <p className="text-navy-400 font-body text-body-sm mt-1">{stat.label}</p>
                 </div>

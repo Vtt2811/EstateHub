@@ -30,6 +30,16 @@ function Card({ item, onDelete, onUpdate }) {
           <span className="inline-block px-3 py-1 bg-navy-900/80 backdrop-blur-sm text-white font-body text-caption font-semibold rounded-pill uppercase tracking-wide">
             {item.type === "rent" ? "For Rent" : "For Sale"}
           </span>
+          {item.verificationStatus === "PENDING" && (
+            <span className="inline-block px-2.5 py-1 bg-amber-500/90 backdrop-blur-sm text-white font-body text-[10px] font-semibold rounded-pill shadow-xs">
+              ⏳ Pending Verification
+            </span>
+          )}
+          {item.verificationStatus === "VERIFIED" && (
+            <span className="inline-block px-2.5 py-1 bg-green-600/90 backdrop-blur-sm text-white font-body text-[10px] font-semibold rounded-pill shadow-xs">
+              ✓ Verified Property
+            </span>
+          )}
           {item.user?.role === "AGENT" && item.user?.agentStatus === "APPROVED" && (
             <span className="inline-block px-2.5 py-1 bg-accent-500/90 backdrop-blur-sm text-white font-body text-[10px] font-semibold rounded-pill">
               🏅 Verified Agent

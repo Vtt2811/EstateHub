@@ -4,6 +4,7 @@ import {
   deletePost,
   getPost,
   getPosts,
+  getPostStats,
   updatePost,
 } from "../controllers/post.controller.js";
 import { verifyToken } from "../middleware/verifyToken.js";
@@ -13,6 +14,7 @@ const router = express.Router();
 
 // Read routes — public
 router.get("/", getPosts);
+router.get("/stats", getPostStats);
 router.get("/:id", getPost);
 
 // Write routes — only SELLER or APPROVED AGENT

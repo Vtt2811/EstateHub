@@ -15,23 +15,32 @@ datasource db {
 }
 
 model Post {
-  id         String      @id @default(auto()) @map("_id") @db.ObjectId
-  title      String
-  price      Int
-  images     String[]
-  address    String
-  city       String
-  bedroom    Int
-  bathroom   Int
-  latitude   String
-  longitude  String
-  type       Type
-  property   Property
-  createdAt  DateTime    @default(now())
-  user       User        @relation(fields: [userId], references: [id])
-  userId     String      @db.ObjectId
-  postDetail PostDetail? @relation()
-  savedPosts SavedPost[]
+  id                 String                 @id @default(auto()) @map("_id") @db.ObjectId
+  title              String
+  price              Int
+  images             String[]
+  address            String
+  city               String
+  bedroom            Int
+  bathroom           Int
+  latitude           String
+  longitude          String
+  type               Type
+  property           Property
+  createdAt          DateTime               @default(now())
+  user               User                   @relation(fields: [userId], references: [id])
+  userId             String                 @db.ObjectId
+  postDetail         PostDetail?            @relation()
+  savedPosts         SavedPost[]
+  legalDocument      String?
+  verificationStatus PostVerificationStatus @default(PENDING)
+  rejectionReason    String?
+}
+
+enum PostVerificationStatus {
+  PENDING
+  VERIFIED
+  REJECTED
 }
 
 enum Type {
@@ -99,9 +108,12 @@ model User {
   agentStatus      AgentStatus?
   licenseDocument  String?
   rejectionReason  String?
-  isVerified       Boolean     @default(false)
+  isVerified         Boolean     @default(false)
   verificationToken String?
   verificationExpiry DateTime?
+  warningCount       Int         @default(0)
+  warningMessage     String?
+  isSuspended        Boolean     @default(false)
 }
 
 model Chat {

@@ -1,6 +1,6 @@
 import React from "react";
 import { Link } from "react-router-dom";
-import { FOOTER_CONTACT_INFO, FOOTER_LINKS, SOCIALS } from "../properties/data";
+import { FOOTER_CONTACT_INFO, FOOTER_LINKS, SOCIALS } from "../../lib/siteData";
 
 const Footer = () => {
   return (

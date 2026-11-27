@@ -56,12 +56,15 @@ function ProfilePage() {
   const role = currentUser?.role;
   const agentStatus = currentUser?.agentStatus;
   const rejectionReason = currentUser?.rejectionReason;
+  const isSuspended = currentUser?.isSuspended;
+  const warningCount = currentUser?.warningCount || 0;
 
-  // Can the user post listings?
+  // Can the user post listings? (Suspended users are blocked)
   const canPost =
-    role === "SELLER" ||
+    !isSuspended &&
+    (role === "SELLER" ||
     role === "ADMIN" ||
-    (role === "AGENT" && agentStatus === "APPROVED");
+    (role === "AGENT" && agentStatus === "APPROVED"));
 
   // Determine banner state for agents
   const showPendingBanner = role === "AGENT" && agentStatus === "PENDING";
@@ -95,6 +98,17 @@ function ProfilePage() {
                       ⚙ Admin
                     </span>
                   )}
+                  {/* Warning / Suspended badges */}
+                  {isSuspended && (
+                    <span className="inline-flex items-center gap-1 px-2.5 py-1 bg-red-100 border border-red-300 rounded-pill text-red-800 font-body font-semibold text-caption">
+                      🚫 Suspended
+                    </span>
+                  )}
+                  {!isSuspended && warningCount > 0 && (
+                    <span className="inline-flex items-center gap-1 px-2.5 py-1 bg-amber-100 border border-amber-300 rounded-pill text-amber-800 font-body font-semibold text-caption">
+                      ⚠️ 1 Warning
+                    </span>
+                  )}
                 </div>
                 <p className="text-navy-400 font-body text-body-sm">{currentUser.email}</p>
               </div>
@@ -109,6 +123,50 @@ function ProfilePage() {
             </div>
           </div>
         </div>
+
+        {/* Account Suspension Banner */}
+        {isSuspended && (
+          <div className="bg-red-50 border-2 border-red-300 rounded-card p-6 flex items-start gap-4 shadow-sm">
+            <span className="text-red-600 text-3xl flex-shrink-0">🚫</span>
+            <div>
+              <h3 className="font-heading text-lg font-bold text-red-900 mb-1">
+                Account Permanently Suspended
+              </h3>
+              <p className="font-body text-body-sm text-red-800 leading-relaxed mb-2">
+                Your account has been permanently suspended due to repeated violations regarding invalid or missing property legal documents.
+              </p>
+              {currentUser.warningMessage && (
+                <div className="bg-white/80 p-3 rounded-btn border border-red-200 text-xs text-red-900 font-medium">
+                  {currentUser.warningMessage}
+                </div>
+              )}
+              <p className="font-body text-xs text-red-600 mt-2 font-semibold">
+                You can no longer post new listings or manage existing properties.
+              </p>
+            </div>
+          </div>
+        )}
+
+        {/* Account Warning Banner (First strike) */}
+        {!isSuspended && warningCount === 1 && (
+          <div className="bg-amber-50 border-2 border-amber-400 rounded-card p-6 flex items-start gap-4 shadow-sm">
+            <span className="text-amber-500 text-3xl flex-shrink-0">⚠️</span>
+            <div>
+              <h3 className="font-heading text-lg font-bold text-amber-900 mb-1">
+                Official Account Warning (First Strike)
+              </h3>
+              <p className="font-body text-body-sm text-amber-800 leading-relaxed mb-2">
+                A property listing submitted by your account was deleted by administration because valid legal ownership documents were not provided or were invalid.
+              </p>
+              <div className="bg-white/90 p-3.5 rounded-btn border border-amber-300 text-body-sm text-red-700 font-bold">
+                "{currentUser.warningMessage || "if this happens again then your account will be suspened permently"}"
+              </div>
+              <p className="font-body text-xs text-amber-700 mt-2">
+                Please ensure that every future property listing you submit includes legitimate, verifiable legal documents.
+              </p>
+            </div>
+          </div>
+        )}
 
         {/* Email Verification Section */}
         <div className="bg-white rounded-card shadow-card p-6 md:p-8 border-t border-surface-200">
@@ -191,6 +249,10 @@ function ProfilePage() {
               <Link to="/add" className="btn-primary !py-2 !px-4">
                 + Add Property
               </Link>
+            ) : isSuspended ? (
+              <span className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-red-100 border border-red-300 text-red-800 font-body text-caption font-semibold rounded-btn">
+                🚫 Account Suspended
+              </span>
             ) : showPendingBanner ? (
               <span className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-amber-50 border border-amber-200 text-amber-700 font-body text-caption rounded-btn">
                 ⏳ Pending Approval
@@ -203,16 +265,24 @@ function ProfilePage() {
           </div>
           <Suspense fallback={<div className="py-8 text-center text-navy-400">Loading listings...</div>}>
             <Await resolve={data.postResponse} errorElement={<p className="text-red-500">Error loading posts!</p>}>
-              {(postResponse) => (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
-                  <List
-                    posts={postResponse.data.userPosts}
-                    onDelete={handleDelete}
-                    onUpdate={handleUpdate}
-                    isMyListing={true}
-                  />
-                </div>
-              )}
+              {(postResponse) => {
+                if (postResponse?.data?.user && (
+                  postResponse.data.user.warningCount !== currentUser.warningCount ||
+                  postResponse.data.user.isSuspended !== currentUser.isSuspended
+                )) {
+                  updateUser({ ...currentUser, ...postResponse.data.user });
+                }
+                return (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+                    <List
+                      posts={postResponse.data.userPosts}
+                      onDelete={handleDelete}
+                      onUpdate={handleUpdate}
+                      isMyListing={true}
+                    />
+                  </div>
+                );
+              }}
             </Await>
           </Suspense>
         </div>

@@ -16,6 +16,12 @@ export const requireRole = (allowedRoles) => {
       return res.status(403).json({ message: "Access denied: no role found." });
     }
 
+    if (req.isSuspended) {
+      return res.status(403).json({
+        message: "Your account is permanently suspended due to repeated violations regarding invalid property legal documents.",
+      });
+    }
+
     if (!allowedRoles.includes(role)) {
       return res.status(403).json({
         message: `Access denied: your role (${role}) is not permitted to perform this action.`,

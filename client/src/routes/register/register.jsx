@@ -1,6 +1,6 @@
 import "./register.scss";
 import { Link, useNavigate } from "react-router-dom";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import apiRequest from "../../lib/apiRequest";
 import UploadWidget from "../../components/uploadWidget/UploadWidget";
 
@@ -9,10 +9,51 @@ function Register() {
   const [isLoading, setIsLoading] = useState(false);
   const [role, setRole] = useState("BUYER");
   const [licenseDoc, setLicenseDoc] = useState([]);
+  const [username, setUsername] = useState("");
+  const [usernameStatus, setUsernameStatus] = useState({ checking: false, available: null, message: "" });
   const [password, setPassword] = useState("");
   const [showSuccess, setShowSuccess] = useState(false);
 
   const navigate = useNavigate();
+
+  // Debounced username availability validation
+  useEffect(() => {
+    const trimmed = username.trim();
+    if (!trimmed) {
+      setUsernameStatus({ checking: false, available: null, message: "" });
+      return;
+    }
+
+    const usernameRegex = /^[a-zA-Z0-9_]{3,20}$/;
+    if (!usernameRegex.test(trimmed)) {
+      setUsernameStatus({
+        checking: false,
+        available: false,
+        message: "Username must be 3-20 characters long and contain only letters, numbers, and underscores.",
+      });
+      return;
+    }
+
+    setUsernameStatus({ checking: true, available: null, message: "Checking availability…" });
+    const timer = setTimeout(async () => {
+      try {
+        const res = await apiRequest.get(`/auth/check-username?username=${encodeURIComponent(trimmed)}`);
+        setUsernameStatus({
+          checking: false,
+          available: res.data.available,
+          message: res.data.message,
+        });
+      } catch (err) {
+        setUsernameStatus({
+          checking: false,
+          available: false,
+          message: err?.response?.data?.message || "Error validating username",
+        });
+      }
+    }, 400);
+
+    return () => clearTimeout(timer);
+  }, [username]);
 
   // Password validation checks
   const hasLength = password.length >= 8;
@@ -25,12 +66,16 @@ function Register() {
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError("");
+
+    if (!usernameStatus.available) {
+      setError(usernameStatus.message || "Please choose a valid and unique username.");
+      return;
+    }
+
     setIsLoading(true);
     const formData = new FormData(e.target);
 
-    const username = formData.get("username");
     const email = formData.get("email");
-    const password = formData.get("password");
 
     // Validate agent license upload
     if (role === "AGENT" && licenseDoc.length === 0) {
@@ -47,7 +92,7 @@ function Register() {
 
     try {
       await apiRequest.post("/auth/register", {
-        username,
+        username: username.trim(),
         email,
         password,
         role,
@@ -89,31 +134,67 @@ function Register() {
 
           <form onSubmit={handleSubmit} className="space-y-5">
             <div>
-              <label className="label-text mb-1 block">Username</label>
+              <div className="flex items-center justify-between mb-1">
+                <label htmlFor="register-username" className="label-text">Username</label>
+                {usernameStatus.checking && (
+                  <span className="text-xs text-navy-400 font-body flex items-center gap-1">
+                    <span className="w-3 h-3 border border-navy-400 border-t-transparent rounded-full animate-spin inline-block" />
+                    Checking…
+                  </span>
+                )}
+                {!usernameStatus.checking && usernameStatus.available === true && (
+                  <span className="text-xs text-green-600 font-semibold font-body">✓ Available</span>
+                )}
+                {!usernameStatus.checking && usernameStatus.available === false && (
+                  <span className="text-xs text-red-500 font-semibold font-body">✗ Unavailable</span>
+                )}
+              </div>
               <input
+                id="register-username"
                 name="username"
                 type="text"
                 required
-                placeholder="Choose a username"
-                className="input-field"
+                autoComplete="username"
+                value={username}
+                onChange={(e) => setUsername(e.target.value)}
+                placeholder="Choose a unique username"
+                className={`input-field ${
+                  usernameStatus.available === true
+                    ? "border-green-500 focus:border-green-600 focus:ring-green-100"
+                    : usernameStatus.available === false
+                    ? "border-red-500 focus:border-red-600 focus:ring-red-100"
+                    : ""
+                }`}
               />
+              {usernameStatus.message && (
+                <p className={`mt-1 text-xs ${usernameStatus.available ? "text-green-600" : "text-red-500"}`}>
+                  {usernameStatus.message}
+                </p>
+              )}
+              <p className="text-[10px] text-navy-400 mt-1">
+                3–20 characters (letters, numbers, underscores only). Must be unique.
+              </p>
             </div>
             <div>
-              <label className="label-text mb-1 block">Email Address</label>
+              <label htmlFor="register-email" className="label-text mb-1 block">Email Address</label>
               <input
+                id="register-email"
                 name="email"
                 type="email"
                 required
+                autoComplete="email"
                 placeholder="you@example.com"
                 className="input-field"
               />
             </div>
             <div>
-              <label className="label-text mb-1 block">Password</label>
+              <label htmlFor="register-password" className="label-text mb-1 block">Password</label>
               <input
+                id="register-password"
                 name="password"
                 type="password"
                 required
+                autoComplete="new-password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="••••••••"
@@ -132,7 +213,7 @@ function Register() {
 
             {/* Role Selector */}
             <div>
-              <label className="label-text mb-1 block">I am a…</label>
+              <span className="label-text mb-1 block">I am a…</span>
               <div className="grid grid-cols-3 gap-3">
                 {[
                   { value: "BUYER", label: "🏠 Buyer", desc: "Find your dream home" },
@@ -167,7 +248,7 @@ function Register() {
                   </p>
                 </div>
                 <div>
-                  <label className="label-text mb-2 block text-amber-800">Upload License / ID Document <span className="text-red-500">*</span></label>
+                  <span className="label-text mb-2 block text-amber-800">Upload License / ID Document <span className="text-red-500">*</span></span>
                   {licenseDoc.length > 0 ? (
                     <div className="relative">
                       <img
@@ -185,7 +266,7 @@ function Register() {
                       <p className="mt-1 font-body text-caption text-green-700">✓ Document uploaded</p>
                     </div>
                   ) : (
-                    <div className="border-2 border-dashed border-amber-300 rounded-btn p-4 text-center">
+                    <div className="w-full text-center">
                       <UploadWidget
                         uwConfig={{
                           cloudName: "dvigd3hvc",
@@ -207,7 +288,10 @@ function Register() {
 
             {error && <p className="text-red-500 text-body-sm">{error}</p>}
 
-            <button disabled={isLoading || !isValidPassword} className={`btn-primary w-full !py-3.5 ${(!isValidPassword) ? 'opacity-50 cursor-not-allowed' : ''}`}>
+            <button 
+              disabled={isLoading || !isValidPassword || usernameStatus.available !== true} 
+              className={`btn-primary w-full !py-3.5 ${(!isValidPassword || usernameStatus.available !== true) ? 'opacity-50 cursor-not-allowed' : ''}`}
+            >
               {isLoading ? "Creating Account..." : "Register Now"}
             </button>
           </form>

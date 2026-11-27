@@ -26,7 +26,18 @@ export const updateUser = async (req, res) => {
   const id = req.params.id;
   const tokenUserId = req.userId;
   // Destructure and discard protected fields to prevent self-elevation
-  const { password, avatar, role, agentStatus, licenseDocument, rejectionReason, ...inputs } = req.body;
+  const { 
+    password, 
+    avatar, 
+    role, 
+    agentStatus, 
+    licenseDocument, 
+    rejectionReason, 
+    warningCount, 
+    warningMessage, 
+    isSuspended, 
+    ...inputs 
+  } = req.body;
 
   if (id !== tokenUserId) {
     return res.status(403).json({ message: "Not Authorized!" });
@@ -115,6 +126,21 @@ export const savePost = async (req, res) => {
 export const profilePosts = async (req, res) => {
   const tokenUserId = req.userId;
   try {
+    const user = await prisma.user.findUnique({
+      where: { id: tokenUserId },
+      select: {
+        id: true,
+        username: true,
+        email: true,
+        role: true,
+        agentStatus: true,
+        isVerified: true,
+        warningCount: true,
+        warningMessage: true,
+        isSuspended: true,
+      },
+    });
+
     const userPosts = await prisma.post.findMany({
       where: { userId: tokenUserId },
       include: {
@@ -127,6 +153,7 @@ export const profilePosts = async (req, res) => {
           },
         },
       },
+      orderBy: { createdAt: "desc" },
     });
     const saved = await prisma.savedPost.findMany({
       where: { userId: tokenUserId },
@@ -144,10 +171,11 @@ export const profilePosts = async (req, res) => {
           },
         },
       },
+      orderBy: { createdAt: "desc" },
     });
 
     const savedPosts = saved.map((item) => item.post);
-    res.status(200).json({ userPosts, savedPosts });
+    res.status(200).json({ userPosts, savedPosts, user });
   } catch (err) {
     console.log(err);
     res.status(500).json({ message: "Failed to get profile posts!" });

@@ -13,7 +13,14 @@ export const getChats = async (req, res) => {
     });
 
     for (const chat of chats) {
-      const receiverId = chat.userIDs.find((id) => id !== tokenUserId);
+      const receiverId = chat.userIDs.find(
+        (id) => id.toString() !== tokenUserId.toString()
+      );
+
+      if (!receiverId) {
+        chat.receiver = { id: tokenUserId, username: "Unknown User", avatar: null };
+        continue;
+      }
 
       const receiver = await prisma.user.findUnique({
         where: {
@@ -25,7 +32,7 @@ export const getChats = async (req, res) => {
           avatar: true,
         },
       });
-      chat.receiver = receiver;
+      chat.receiver = receiver || { id: receiverId, username: "Deleted User", avatar: null };
     }
 
     res.status(200).json(chats);
@@ -54,6 +61,10 @@ export const getChat = async (req, res) => {
         },
       },
     });
+
+    if (!chat) {
+      return res.status(404).json({ message: "Chat not found!" });
+    }
 
     await prisma.chat.update({
       where: {

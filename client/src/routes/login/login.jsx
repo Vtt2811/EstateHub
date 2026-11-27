@@ -48,23 +48,27 @@ function Login() {
 
           <form onSubmit={handleSubmit} className="space-y-5">
             <div>
-              <label className="label-text mb-1 block">Username</label>
+              <label htmlFor="login-username" className="label-text mb-1 block">Username</label>
               <input
+                id="login-username"
                 name="username"
                 required
                 minLength={3}
                 maxLength={20}
                 type="text"
+                autoComplete="username"
                 placeholder="Enter your username"
                 className="input-field"
               />
             </div>
             <div>
-              <label className="label-text mb-1 block">Password</label>
+              <label htmlFor="login-password" className="label-text mb-1 block">Password</label>
               <input
+                id="login-password"
                 name="password"
                 type="password"
                 required
+                autoComplete="current-password"
                 placeholder="••••••••"
                 className="input-field"
               />

@@ -58,6 +58,175 @@ export const rejectAgent = async (req, res) => {
     }
 };
 
+/** GET /api/admin/properties/pending — list properties awaiting legal document verification */
+export const getPendingProperties = async (req, res) => {
+    try {
+        const properties = await prisma.post.findMany({
+            where: { verificationStatus: 'PENDING' },
+            include: {
+                postDetail: true,
+                user: {
+                    select: {
+                        id: true,
+                        username: true,
+                        email: true,
+                        role: true,
+                        warningCount: true,
+                        warningMessage: true,
+                        isSuspended: true,
+                    },
+                },
+            },
+            orderBy: { createdAt: 'asc' },
+        });
+        res.status(200).json(properties);
+    } catch (err) {
+        console.error('getPendingProperties error:', err);
+        res.status(500).json({ message: 'Failed to fetch pending properties' });
+    }
+};
+
+/** PUT /api/admin/properties/:id/verify — approve and list property */
+export const verifyProperty = async (req, res) => {
+    const { id } = req.params;
+    try {
+        const post = await prisma.post.update({
+            where: { id },
+            data: {
+                verificationStatus: 'VERIFIED',
+                rejectionReason: null,
+            },
+            include: {
+                user: {
+                    select: { id: true, username: true, email: true },
+                },
+            },
+        });
+        res.status(200).json({ message: 'Property verified successfully and listed publicly!', post });
+    } catch (err) {
+        console.error('verifyProperty error:', err);
+        res.status(500).json({ message: 'Failed to verify property' });
+    }
+};
+
+/** DELETE /api/admin/properties/:id/reject — reject, delete property from all records, and warn or suspend seller */
+export const rejectProperty = async (req, res) => {
+    const { id } = req.params;
+    const { rejectionReason } = req.body || {};
+
+    try {
+        // Find property with owner and details
+        const post = await prisma.post.findUnique({
+            where: { id },
+            include: {
+                user: true,
+                postDetail: true,
+            },
+        });
+
+        if (!post) {
+            return res.status(404).json({ message: 'Property not found' });
+        }
+
+        const seller = post.user;
+
+        // 1. Delete property from all records
+        await prisma.savedPost.deleteMany({
+            where: { postId: id },
+        });
+
+        if (post.postDetail) {
+            await prisma.postDetail.delete({
+                where: { postId: id },
+            });
+        }
+
+        await prisma.post.delete({
+            where: { id },
+        });
+
+        // 2. Issue warning or permanent suspension to seller
+        const newWarningCount = (seller.warningCount || 0) + 1;
+        let warningMessage = '';
+        let isSuspended = false;
+
+        if (newWarningCount === 1) {
+            warningMessage = 'if this happens again then your account will be suspened permently';
+            isSuspended = false;
+        } else {
+            warningMessage = 'Your account has been suspended permanently due to repeated submission of invalid property legal documents.';
+            isSuspended = true;
+        }
+
+        const updatedSeller = await prisma.user.update({
+            where: { id: seller.id },
+            data: {
+                warningCount: newWarningCount,
+                warningMessage,
+                isSuspended,
+            },
+            select: {
+                id: true,
+                username: true,
+                email: true,
+                warningCount: true,
+                warningMessage: true,
+                isSuspended: true,
+            },
+        });
+
+        const actionText = isSuspended
+            ? `Property deleted from all records. Seller "${seller.username}" has reached 2 warnings and their account has been permanently suspended.`
+            : `Property deleted from all records. 1st warning issued to seller "${seller.username}": "${warningMessage}".`;
+
+        res.status(200).json({
+            message: actionText,
+            deletedPropertyTitle: post.title,
+            seller: updatedSeller,
+            reason: rejectionReason || 'Legal documents missing or invalid',
+        });
+    } catch (err) {
+        console.error('rejectProperty error:', err);
+        res.status(500).json({ message: 'Failed to reject and delete property' });
+    }
+};
+
+/** PUT /api/admin/users/:id/status — admin can reset warnings or toggle suspension */
+export const updateUserStatus = async (req, res) => {
+    const { id } = req.params;
+    const { warningCount, isSuspended } = req.body;
+
+    try {
+        const updateData = {};
+        if (warningCount !== undefined) {
+            updateData.warningCount = parseInt(warningCount);
+            if (parseInt(warningCount) === 0) {
+                updateData.warningMessage = null;
+            }
+        }
+        if (isSuspended !== undefined) {
+            updateData.isSuspended = Boolean(isSuspended);
+        }
+
+        const user = await prisma.user.update({
+            where: { id },
+            data: updateData,
+            select: {
+                id: true,
+                username: true,
+                warningCount: true,
+                warningMessage: true,
+                isSuspended: true,
+            },
+        });
+
+        res.status(200).json({ message: 'User status updated successfully', user });
+    } catch (err) {
+        console.error('updateUserStatus error:', err);
+        res.status(500).json({ message: 'Failed to update user status' });
+    }
+};
+
 /** GET /api/admin/users — list all users */
 export const getAllUsers = async (req, res) => {
     try {
@@ -68,6 +237,9 @@ export const getAllUsers = async (req, res) => {
                 email: true,
                 role: true,
                 agentStatus: true,
+                warningCount: true,
+                warningMessage: true,
+                isSuspended: true,
                 createdAt: true,
             },
             orderBy: { createdAt: 'desc' },

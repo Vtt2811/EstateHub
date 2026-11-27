@@ -14,10 +14,58 @@ const getTransporter = () => {
     });
 };
 
+export const checkUsername = async (req, res) => {
+    const { username } = req.query;
+    if (!username || typeof username !== 'string') {
+        return res.status(400).json({ available: false, message: 'Username is required' });
+    }
+
+    const cleanUsername = username.trim();
+    const usernameRegex = /^[a-zA-Z0-9_]{3,20}$/;
+    if (!usernameRegex.test(cleanUsername)) {
+        return res.status(400).json({
+            available: false,
+            message: 'Username must be 3-20 characters long and contain only letters, numbers, and underscores.'
+        });
+    }
+
+    try {
+        const existingUser = await prisma.user.findFirst({
+            where: {
+                username: { equals: cleanUsername, mode: 'insensitive' }
+            }
+        });
+
+        if (existingUser) {
+            return res.status(200).json({ available: false, message: 'Username is already taken. Please choose another.' });
+        }
+
+        return res.status(200).json({ available: true, message: 'Username is available!' });
+    } catch (error) {
+        console.error('Check username error:', error);
+        res.status(500).json({ available: false, message: 'Error checking username availability' });
+    }
+};
+
 export const register = async (req, res) => {
     const { username, email, password, role, licenseDocument } = req.body;
 
     try {
+        if (!username || typeof username !== 'string') {
+            return res.status(400).json({ message: 'Username is required.' });
+        }
+
+        const cleanUsername = username.trim();
+        const cleanEmail = email ? email.trim().toLowerCase() : '';
+
+        // Validate username format (3-20 chars, alphanumeric + underscore only, unique)
+        const usernameRegex = /^[a-zA-Z0-9_]{3,20}$/;
+        if (!usernameRegex.test(cleanUsername)) {
+            return res.status(400).json({ 
+                message: 'Username must be 3-20 characters long and contain only letters, numbers, and underscores (no spaces or special symbols).' 
+            });
+        }
+
         // Validate password strength
         const passwordRegex = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[@$!%*?&])[A-Za-z\d@$!%*?&]{8,}$/;
         if (!passwordRegex.test(password)) {
@@ -41,23 +89,26 @@ export const register = async (req, res) => {
             });
         }
 
-        // Check for existing username or email
-        const existingUser = await prisma.user.findFirst({
+        // Case-insensitive check for existing username
+        const existingUsername = await prisma.user.findFirst({
             where: {
-                OR: [
-                    { username },
-                    { email }
-                ]
+                username: { equals: cleanUsername, mode: 'insensitive' }
             }
         });
 
-        if (existingUser) {
-            if (existingUser.username === username) {
-                return res.status(400).json({ message: 'Username already exists. Please try a different username.' });
+        if (existingUsername) {
+            return res.status(400).json({ message: 'Username already exists. Please choose a different username.' });
+        }
+
+        // Case-insensitive check for existing email
+        const existingEmail = await prisma.user.findFirst({
+            where: {
+                email: { equals: cleanEmail, mode: 'insensitive' }
             }
-            if (existingUser.email === email) {
-                return res.status(400).json({ message: 'Email already exists. Please try a different email.' });
-            }
+        });
+
+        if (existingEmail) {
+            return res.status(400).json({ message: 'Email already exists. Please try a different email.' });
         }
 
         // HASH THE PASSWORD
@@ -65,8 +116,8 @@ export const register = async (req, res) => {
 
         // Build user data object
         const userData = {
-            username,
-            email,
+            username: cleanUsername,
+            email: cleanEmail,
             password: hashedPassword,
             role: assignedRole,
         };
@@ -98,7 +149,7 @@ export const register = async (req, res) => {
             const verificationUrl = `${process.env.CLIENT_URL}/verify-email?token=${verificationToken}`;
             await transporter.sendMail({
                 from: process.env.EMAIL_USER,
-                to: email,
+                to: cleanEmail,
                 subject: 'Verify your EstateHub account',
                 html: `<p>Please verify your email by clicking the link below:</p><a href="${verificationUrl}">${verificationUrl}</a>`
             });
@@ -118,12 +169,24 @@ export const login = async (req, res) => {
     const { username, password } = req.body;
 
     try {
-        // CHECK IF THE USER EXISTS OR NOT
-        const user = await prisma.user.findUnique({ where: { username } });
+        const cleanUsername = username ? username.trim() : '';
+
+        // CHECK IF THE USER EXISTS OR NOT (case-insensitive check)
+        const user = await prisma.user.findFirst({
+            where: {
+                username: { equals: cleanUsername, mode: 'insensitive' }
+            }
+        });
 
         if (!user) {
-            // Note: returning specific error trades minor username-enumeration risk for better UX
             return res.status(401).json({ message: 'Invalid username' });
+        }
+
+        // Check if account is suspended
+        if (user.isSuspended) {
+            return res.status(403).json({
+                message: 'Your account has been permanently suspended due to repeated violations regarding invalid property legal documents.'
+            });
         }
 
         // CHECK USER PASSWORD IS CORRECT OR NOT
@@ -142,6 +205,8 @@ export const login = async (req, res) => {
                 role: user.role,
                 agentStatus: user.agentStatus || null,
                 isAdmin: user.role === 'ADMIN',
+                isSuspended: user.isSuspended || false,
+                warningCount: user.warningCount || 0,
             },
             process.env.JWT_SECRET_KEY,
             { expiresIn: age }

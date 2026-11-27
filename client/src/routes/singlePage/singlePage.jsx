@@ -49,12 +49,32 @@ function SinglePage() {
         {/* Main Content */}
         <div className="flex-1 lg:w-3/5">
           <div className="section-container py-6 lg:pr-8">
+            {/* Verification Status Banner */}
+            {post.verificationStatus === "PENDING" && (
+              <div className="mb-6 bg-amber-50 border-2 border-amber-300 rounded-card p-4 flex items-center gap-3 shadow-xs">
+                <span className="text-2xl">⏳</span>
+                <div>
+                  <h4 className="font-heading text-sm font-bold text-amber-900">
+                    Property Pending Admin Verification
+                  </h4>
+                  <p className="text-xs text-amber-800">
+                    This property is currently being reviewed by administration. It will be publicly listed only after legal documents are verified.
+                  </p>
+                </div>
+              </div>
+            )}
+
             {/* Image Gallery */}
             <Slider images={post.images} />
 
             {/* Property Header */}
             <div className="mt-8 flex flex-col sm:flex-row sm:items-start justify-between gap-6">
               <div className="space-y-3">
+                {post.verificationStatus === "VERIFIED" && (
+                  <span className="inline-flex items-center gap-1 px-3 py-1 bg-green-50 border border-green-300 rounded-pill text-green-700 text-caption font-semibold">
+                    ✓ Verified Legal Property
+                  </span>
+                )}
                 <h1 className="font-heading text-display-sm md:text-heading text-navy-900">
                   {post.title}
                 </h1>

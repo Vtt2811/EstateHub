@@ -1,9 +1,10 @@
 import express from 'express';
-import { login, logout, register, verifyEmail, resendVerification, updateEmail, sendVerificationEmail } from '../controllers/auth.controllers.js';
+import { login, logout, register, verifyEmail, resendVerification, updateEmail, sendVerificationEmail, checkUsername } from '../controllers/auth.controllers.js';
 import { verifyToken } from '../middleware/verifyToken.js';
 
 const router = express.Router();
 
+router.get("/check-username", checkUsername);
 router.post("/register", register);
 router.post("/login", login);
 router.post("/logout", logout);
